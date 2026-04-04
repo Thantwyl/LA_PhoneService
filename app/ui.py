@@ -21,7 +21,26 @@ from tkinter.filedialog import asksaveasfilename
 class PhoneStoreApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Phone Store + Repair System")
+        # set window icon (works when running from source and when bundled)
+        try:
+            import sys
+            from pathlib import Path
+            if getattr(sys, "frozen", False):
+                base_path = Path(sys._MEIPASS)
+            else:
+                base_path = Path(__file__).resolve().parent.parent
+            icon_path = base_path / "assets" / "LA.ico"
+            if icon_path.exists():
+                try:
+                    self.root.iconbitmap(str(icon_path))
+                except Exception:
+                    try:
+                        self.root.iconphoto(False, tk.PhotoImage(file=str(icon_path)))
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        self.root.title("LA Service")
         self.root.geometry("1100x700")
         self.root.configure(bg=BG_COLOR)
 
