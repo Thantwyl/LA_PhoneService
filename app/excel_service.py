@@ -650,7 +650,14 @@ class ExcelService:
     def get_repair_rows_between(self, start_date: date, end_date: date) -> List[RepairRecord]:
         results: List[RepairRecord] = []
         for repair in self.get_all_repairs():
-            repair_date = datetime.strptime(repair.date, "%Y-%m-%d").date()
+            # skip rows that do not contain a repair date (e.g. continuation/item rows)
+            if not repair.date:
+                continue
+            try:
+                repair_date = datetime.strptime(repair.date, "%Y-%m-%d").date()
+            except Exception:
+                # ignore rows with malformed dates
+                continue
             if start_date <= repair_date <= end_date:
                 results.append(repair)
         return results

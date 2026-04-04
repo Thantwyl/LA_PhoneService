@@ -15,6 +15,8 @@ from app.config import (
 )
 from app.excel_service import ExcelService
 from app.report_service import ReportService
+from datetime import datetime
+from tkinter.filedialog import asksaveasfilename
 
 class PhoneStoreApp:
     def __init__(self, root: tk.Tk) -> None:
@@ -165,19 +167,19 @@ class PhoneStoreApp:
             self.qty_entries.append(qty_e)
 
         # Add Item reveals next pair (up to 5)
-        ttk.Button(form_frame, text="+ Add Item", command=self.reveal_next_item, width=12).grid(row=8, column=1, padx=8, pady=5)
+        ttk.Button(form_frame, text="+ Add Item", command=self.reveal_next_item, width=15).grid(row=8, column=3, padx=8, pady=5)
 
-        ttk.Label(form_frame, text="Service Fee:").grid(row=9, column=0, padx=5, pady=5, sticky="w")
+        ttk.Label(form_frame, text="Service Fee:").grid(row=10, column=0, padx=5, pady=5, sticky="w")
         self.service_fee_entry = ttk.Entry(form_frame, width=25)
-        self.service_fee_entry.grid(row=9, column=1, padx=5, pady=5)
+        self.service_fee_entry.grid(row=10, column=1, padx=5, pady=5)
 
         # (Append-to-existing-ID UI removed: saving will always create one Repair ID per save)
 
-        ttk.Button(form_frame, text="Check Availability", command=self.check_item_availability, width=18).grid(row=9, column=2, padx=8, pady=5)
-        ttk.Button(form_frame, text="Save Repair", command=self.save_repair, width=15).grid(row=9, column=3, padx=8, pady=5)
+        ttk.Button(form_frame, text="Check Availability", command=self.check_item_availability, width=18).grid(row=8, column=1, padx=8, pady=5)
+        ttk.Button(form_frame, text="Save Repair", command=self.save_repair, width=15).grid(row=10, column=3, padx=8, pady=5)
 
         self.availability_label = ttk.Label(form_frame, text="Availability: -", style="Value.TLabel")
-        self.availability_label.grid(row=10, column=0, columnspan=4, sticky="w", padx=5, pady=10)
+        self.availability_label.grid(row=9, column=0, columnspan=4, sticky="w", padx=5, pady=10)
 
         repair_table_frame = ttk.Frame(self.repair_tab, style="Card.TFrame", padding=10)
         repair_table_frame.pack(fill="both", expand=True, padx=10, pady=(0, 10))
@@ -192,7 +194,16 @@ class PhoneStoreApp:
     def build_report_tab(self) -> None:
         frame = ttk.Frame(self.report_tab, style="Card.TFrame", padding=20)
         frame.pack(fill="both", expand=True, padx=10, pady=10)
-        ttk.Button(frame, text="Generate Weekly Summary", command=self.generate_weekly_report).pack(pady=10)
+        # date inputs for range
+        dates_frame = ttk.Frame(frame)
+        dates_frame.pack(pady=6)
+        ttk.Label(dates_frame, text="Start Date (YYYY-MM-DD):").grid(row=0, column=0, padx=4)
+        self.report_start_entry = ttk.Entry(dates_frame, width=25)
+        self.report_start_entry.grid(row=0, column=1, padx=4)
+        ttk.Label(dates_frame, text="End Date (YYYY-MM-DD):").grid(row=0, column=2, padx=4)
+        self.report_end_entry = ttk.Entry(dates_frame, width=25)
+        self.report_end_entry.grid(row=0, column=3, padx=4)
+        ttk.Button(dates_frame, text="Generate Weekly Summary", command=self.generate_weekly_report).grid(row=0, column=4, padx=8)
         self.report_text = tk.Text(frame, width=80, height=25, font=("Consolas", 11), bg=TREE_BG, fg=TEXT_COLOR, insertbackground=TEXT_COLOR, relief="flat", bd=1, highlightthickness=1, highlightbackground=BORDER_COLOR)
         self.report_text.pack(fill="both", expand=True)
 
@@ -461,17 +472,36 @@ class PhoneStoreApp:
                 pass
 
     def generate_weekly_report(self) -> None:   
-        summary = self.report_service.build_weekly_summary()
+        # parse optional date inputs
+        start_text = self.report_start_entry.get().strip() if hasattr(self, 'report_start_entry') else ""
+        end_text = self.report_end_entry.get().strip() if hasattr(self, 'report_end_entry') else ""
+        start_date = None
+        end_date = None
+        try:
+            if start_text:
+                start_date = datetime.strptime(start_text, "%Y-%m-%d").date()
+            if end_text:
+                end_date = datetime.strptime(end_text, "%Y-%m-%d").date()
+        except Exception:
+            messagebox.showerror("Error", "Start/End date must be in YYYY-MM-DD format.")
+            return
+
+        summary = self.report_service.build_weekly_summary(start_date, end_date)
         self.report_text.delete("1.0", tk.END)
         self.report_text.insert(tk.END, "WEEKLY SUMMARY REPORT\n")
         self.report_text.insert(tk.END, "=" * 40 + "\n")
         self.report_text.insert(tk.END, f"Week Start: {summary.start_date}\n")
         self.report_text.insert(tk.END, f"Week End:   {summary.end_date}\n\n")
         self.report_text.insert(tk.END, f"Total Repairs: {summary.total_repairs}\n")
-        self.report_text.insert(tk.END, f"Total Repair Income: {summary.total_repair_income:.2f}\n")
-        self.report_text.insert(tk.END, f"Total Repair Profit: {summary.total_repair_profit:.2f}\n")
         self.report_text.insert(tk.END, f"Total Items Used: {summary.total_items_used}\n")
-        self.report_text.insert(tk.END, f"Total Product Usage Profit: {summary.total_usage_profit:.2f}\n")
+        # detailed profit values (including combined) are saved to the master Excel file only
+        # try to export an Excel file with details
+        try:
+            # if user wants to choose filename, prompt; otherwise save to data dir
+            out_path = self.report_service.generate_summary_excel(start_date or datetime.strptime(summary.start_date, "%Y-%m-%d").date(), end_date or datetime.strptime(summary.end_date, "%Y-%m-%d").date())
+            messagebox.showinfo("Report Saved", f"Excel report saved: {out_path}")
+        except Exception as e:
+            messagebox.showerror("Export Error", f"Failed to save excel report: {e}")
 
 def run_app() -> None:
     root = tk.Tk()
